@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FY27 Capacity Planning — Industries &amp; Revenue</title>
+<style>
+  /* ── CSS Tokens ── */
+  :root {
+    --surface-1:      #fcfcfb;
+    --surface-page:   #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+
+    /* categorical: blue · aqua · yellow · green (4 series max here) */
+    --s1: #2a78d6; /* blue  — Industry Core */
+    --s2: #1baf7a; /* aqua  — CPQ/CME */
+    --s3: #eda100; /* yellow— OMNI/HINS */
+    --s4: #008300; /* green — Legacy (Revenue) */
+    --s5: #4a3aa7; /* violet— RCA (Revenue) */
+
+    --status-good:    #0ca30c;
+    --status-warn:    #fab219;
+    --status-crit:    #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1:      #1a1a19;
+      --surface-page:   #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --s1: #3987e5;
+      --s2: #199e70;
+      --s3: #c98500;
+      --s4: #008300;
+      --s5: #9085e9;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 13px;
+    background: var(--surface-page);
+    color: var(--text-primary);
+    padding: 24px;
+    line-height: 1.45;
+  }
+
+  h1 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    color: var(--text-secondary);
+    font-size: 13px;
+    margin-bottom: 24px;
+  }
+
+  /* ── Filter bar ── */
+  .filter-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .filter-bar label { color: var(--text-secondary); font-size: 12px; }
+  .filter-bar select {
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 8px;
+    border: 1px solid var(--baseline);
+    border-radius: 4px;
+    background: var(--surface-1);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  /* ── KPI row ── */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .kpi-tile {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+  .kpi-value {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-primary);
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  /* ── Chart cards ── */
+  .chart-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .chart-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .chart-grid-wide {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 20px 16px;
+  }
+  .card-full {
+    grid-column: 1 / -1;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+  }
+  .card-subtitle {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .legend-line {
+    width: 16px; height: 2px;
+    border-radius: 1px;
+    flex-shrink: 0;
+  }
+
+  /* ── SVG charts ── */
+  svg { overflow: visible; display: block; }
+  .chart-wrap { position: relative; }
+
+  /* ── Tooltip ── */
+  .tooltip {
+    position: fixed;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-primary);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    z-index: 100;
+    max-width: 220px;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip-title { font-weight: 600; margin-bottom: 4px; color: var(--text-primary); }
+  .tooltip-row { display: flex; justify-content: space-between; gap: 16px; }
+  .tooltip-key { color: var(--text-secondary); }
+  .tooltip-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ── Table view ── */
+  .table-toggle {
+    font-size: 11px;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    margin-top: 8px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .table-view {
+    display: none;
+    margin-top: 12px;
+    overflow-x: auto;
+  }
+  .table-view.visible { display: block; }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .data-table th {
+    text-align: right;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--gridline);
+  }
+  .data-table th:first-child { text-align: left; }
+  .data-table td {
+    text-align: right;
+    padding: 4px 8px;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--gridline);
+  }
+  .data-table td:first-child { text-align: left; color: var(--text-secondary); }
+  .data-table tr:last-child td { font-weight: 600; border-top: 1px solid var(--baseline); border-bottom: none; }
+
+  /* section heading */
+  .section-head {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 28px 0 12px;
+    border-bottom: 1px solid var(--gridline);
+    padding-bottom: 6px;
+  }
+</style>
+</head>
+<body>
+
+<h1>FY27 Inflow Capacity Planning</h1>
+<p class="subtitle">Industries &amp; Revenue · EMEA and India · Feb–Jun 2026 actuals (Jul–Jan TBD)</p>
+
+<!-- Filter bar -->
+<div class="filter-bar">
+  <label for="regionFilter">Region</label>
+  <select id="regionFilter" onchange="applyFilter()">
+    <option value="all">All Regions</option>
+    <option value="emea">EMEA</option>
+    <option value="india">India (IST)</option>
+  </select>
+  <label for="tierFilter">Tier</label>
+  <select id="tierFilter" onchange="applyFilter()">
+    <option value="all">Premier + Signature</option>
+    <option value="premier">Premier only</option>
+    <option value="signature">Signature only</option>
+  </select>
+</div>
+
+<!-- KPI row -->
+<div class="kpi-row" id="kpiRow">
+  <!-- populated by JS -->
+</div>
+
+<!-- === INDUSTRIES SECTION === -->
+<div class="section-head">Industries Inflow (Cases)</div>
+
+<div class="chart-grid">
+  <!-- Monthly trend grouped bar: EMEA Premier -->
+  <div class="card">
+    <div class="card-title">EMEA Premier — Monthly Cases</div>
+    <div class="card-subtitle">Industry Core · CPQ/CME · OMNI/HINS</div>
+    <div class="legend" id="leg-emea-prem"></div>
+    <div class="chart-wrap"><svg id="chart-emea-prem" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-emea-prem')">Show table</button>
+    <div class="table-view" id="tbl-emea-prem"></div>
+  </div>
+
+  <!-- EMEA Signature -->
+  <div class="card">
+    <div class="card-title">EMEA Signature — Monthly Cases</div>
+    <div class="card-subtitle">Industry Core · CPQ/CME · OMNI/HINS</div>
+    <div class="legend" id="leg-emea-sig"></div>
+    <div class="chart-wrap"><svg id="chart-emea-sig" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-emea-sig')">Show table</button>
+    <div class="table-view" id="tbl-emea-sig"></div>
+  </div>
+
+  <!-- IST Premier -->
+  <div class="card">
+    <div class="card-title">India (IST) Premier — Monthly Cases</div>
+    <div class="card-subtitle">Industry Core · CPQ/CME · OMNI/HINS</div>
+    <div class="legend" id="leg-ist-prem"></div>
+    <div class="chart-wrap"><svg id="chart-ist-prem" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-ist-prem')">Show table</button>
+    <div class="table-view" id="tbl-ist-prem"></div>
+  </div>
+
+  <!-- IST Signature -->
+  <div class="card">
+    <div class="card-title">India (IST) Signature — Monthly Cases</div>
+    <div class="card-subtitle">Industry Core · CPQ/CME · OMNI/HINS</div>
+    <div class="legend" id="leg-ist-sig"></div>
+    <div class="chart-wrap"><svg id="chart-ist-sig" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-ist-sig')">Show table</button>
+    <div class="table-view" id="tbl-ist-sig"></div>
+  </div>
+</div>
+
+<!-- Stacked bar: product mix totals -->
+<div class="chart-grid-wide">
+  <div class="card">
+    <div class="card-title">Product Mix — Total Cases by Region &amp; Tier</div>
+    <div class="card-subtitle">Stacked proportion; Feb–Jun 2026 actuals</div>
+    <div class="legend" id="leg-mix"></div>
+    <div class="chart-wrap"><svg id="chart-mix" width="100%" height="220"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-mix')">Show table</button>
+    <div class="table-view" id="tbl-mix"></div>
+  </div>
+
+  <!-- 4-month avg comparison -->
+  <div class="card">
+    <div class="card-title">Avg Monthly Cases — Last 4/5 Months</div>
+    <div class="card-subtitle">By region × tier × product</div>
+    <div class="legend" id="leg-avg"></div>
+    <div class="chart-wrap"><svg id="chart-avg" width="100%" height="220"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-avg')">Show table</button>
+    <div class="table-view" id="tbl-avg"></div>
+  </div>
+</div>
+
+<!-- === REVENUE SECTION === -->
+<div class="section-head">Revenue Inflow (Cases)</div>
+
+<div class="chart-grid">
+  <!-- EMEA Revenue Premier -->
+  <div class="card">
+    <div class="card-title">EMEA Premier — Revenue Cases</div>
+    <div class="card-subtitle">Legacy · RCA</div>
+    <div class="legend" id="leg-rev-emea-prem"></div>
+    <div class="chart-wrap"><svg id="chart-rev-emea-prem" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-rev-emea-prem')">Show table</button>
+    <div class="table-view" id="tbl-rev-emea-prem"></div>
+  </div>
+
+  <!-- EMEA Revenue Signature -->
+  <div class="card">
+    <div class="card-title">EMEA Signature — Revenue Cases</div>
+    <div class="card-subtitle">Legacy · RCA</div>
+    <div class="legend" id="leg-rev-emea-sig"></div>
+    <div class="chart-wrap"><svg id="chart-rev-emea-sig" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-rev-emea-sig')">Show table</button>
+    <div class="table-view" id="tbl-rev-emea-sig"></div>
+  </div>
+
+  <!-- IST Revenue Premier -->
+  <div class="card">
+    <div class="card-title">India (IST) Premier — Revenue Cases</div>
+    <div class="card-subtitle">Legacy · RCA</div>
+    <div class="legend" id="leg-rev-ist-prem"></div>
+    <div class="chart-wrap"><svg id="chart-rev-ist-prem" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-rev-ist-prem')">Show table</button>
+    <div class="table-view" id="tbl-rev-ist-prem"></div>
+  </div>
+
+  <!-- IST Revenue Signature -->
+  <div class="card">
+    <div class="card-title">India (IST) Signature — Revenue Cases</div>
+    <div class="card-subtitle">Legacy · RCA</div>
+    <div class="legend" id="leg-rev-ist-sig"></div>
+    <div class="chart-wrap"><svg id="chart-rev-ist-sig" width="100%" height="200"></svg></div>
+    <button class="table-toggle" onclick="toggleTable('tbl-rev-ist-sig')">Show table</button>
+    <div class="table-view" id="tbl-rev-ist-sig"></div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+/* ── Data ── */
+const MONTHS = ['Feb','Mar','Apr','May','Jun'];
+
+const DATA = {
+  emea: {
+    premier: {
+      industries: {
+        core:  [515,488,473,435,557],
+        cpq:   [213,235,163,145,136],
+        omni:  [293,259,184,155,145],
+        total: [1021,982,820,735,838],
+        avg4:  [494,178,207,879],
+      },
+      revenue: {
+        legacy:[331,343,259,222,258],
+        rca:   [435,437,447,382,457],
+        total: [766,780,706,604,715],
+        avg4:  [283,432,714],
+      }
+    },
+    signature: {
+      industries: {
+        core:  [116,115,113,105,143],
+        cpq:   [115,102,66,79,106],
+        omni:  [127,129,97,62,59],
+        total: [358,346,276,246,308],
+        avg4:  [118,94,95,307],
+      },
+      revenue: {
+        legacy:[46,44,47,40,57],
+        rca:   [78,73,68,78,74],
+        total: [124,117,115,118,131],
+        avg5:  [47,74,121],
+      }
+    }
+  },
+  ist: {
+    premier: {
+      industries: {
+        core:  [322,393,369,323,375],
+        cpq:   [71,49,75,68,82],
+        omni:  [171,110,129,91,109],
+        total: [564,552,573,482,566],
+        avg5:  [356,69,122,547],
+      },
+      revenue: {
+        legacy:[106,92,101,82,104],
+        rca:   [271,285,307,216,249],
+        total: [377,377,408,298,353],
+        avg5:  [97,266,363],
+      }
+    },
+    signature: {
+      industries: {
+        core:  [177,230,202,173,195],
+        cpq:   [128,134,109,107,120],
+        omni:  [116,83,78,99,79],
+        total: [421,447,389,379,394],
+        avg5:  [195,120,91,406],
+      },
+      revenue: {
+        legacy:[47,57,49,60,60],
+        rca:   [93,87,56,44,64],
+        total: [140,144,105,104,124],
+        avg5:  [55,69,123],
+      }
+    }
+  }
+};
+
+/* ── CSS var helpers ── */
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+const C = {
+  s1: () => cssVar('--s1'),
+  s2: () => cssVar('--s2'),
+  s3: () => cssVar('--s3'),
+  s4: () => cssVar('--s4'),
+  s5: () => cssVar('--s5'),
+  surface: () => cssVar('--surface-1'),
+  grid: () => cssVar('--gridline'),
+  base: () => cssVar('--baseline'),
+  muted: () => cssVar('--text-muted'),
+  secondary: () => cssVar('--text-secondary'),
+  primary: () => cssVar('--text-primary'),
+};
+
+/* ── Tooltip ── */
+const tip = document.getElementById('tooltip');
+function showTip(e, title, rows) {
+  let html = `<div class="tooltip-title">${title}</div>`;
+  rows.forEach(([k,v]) => {
+    html += `<div class="tooltip-row"><span class="tooltip-key">${k}</span><span class="tooltip-val">${v.toLocaleString()}</span></div>`;
+  });
+  tip.innerHTML = html;
+  tip.classList.add('visible');
+  moveTip(e);
+}
+function moveTip(e) {
+  const x = e.clientX + 14, y = e.clientY - 12;
+  tip.style.left = Math.min(x, window.innerWidth - 240) + 'px';
+  tip.style.top = y + 'px';
+}
+function hideTip() { tip.classList.remove('visible'); }
+
+/* ── Grouped bar chart ── */
+function drawGroupedBar(svgId, months, series, colors, labels) {
+  const svgEl = document.getElementById(svgId);
+  if (!svgEl) return;
+  const W = svgEl.parentElement.clientWidth;
+  const H = 200;
+  svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const pad = { top:12, right:12, bottom:30, left:40 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const maxVal = Math.max(...series.flatMap(s => s));
+  const yMax = Math.ceil(maxVal * 1.12 / 100) * 100 || 100;
+  const n = months.length;
+  const groupW = plotW / n;
+  const barW = Math.min(18, (groupW - 4) / series.length - 2);
+
+  let svg = `<svg id="${svgId}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${svgId}">`;
+
+  // Gridlines
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => Math.round(t * yMax));
+  ticks.forEach(t => {
+    const y = pad.top + plotH - (t / yMax) * plotH;
+    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${y}" y2="${y}" stroke="${C.grid()}" stroke-width="1"/>`;
+    svg += `<text x="${pad.left - 4}" y="${y + 4}" text-anchor="end" font-size="10" fill="${C.muted()}" font-variant-numeric="tabular-nums">${t >= 1000 ? (t/1000)+'k' : t}</text>`;
+  });
+
+  // Baseline
+  svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${pad.top + plotH}" y2="${pad.top + plotH}" stroke="${C.base()}" stroke-width="1"/>`;
+
+  // Bars
+  months.forEach((m, mi) => {
+    const groupX = pad.left + mi * groupW + groupW / 2;
+    const totalOffset = (series.length * (barW + 2) - 2) / 2;
+
+    series.forEach((ser, si) => {
+      const val = ser[mi];
+      const bh = (val / yMax) * plotH;
+      const x = groupX - totalOffset + si * (barW + 2);
+      const y = pad.top + plotH - bh;
+      const color = colors[si];
+
+      svg += `<rect
+        x="${x}" y="${y}" width="${barW}" height="${bh}"
+        rx="4" ry="4"
+        fill="${color}"
+        class="bar-mark"
+        data-idx="${svgId}-${mi}-${si}"
+      >
+        <title>${labels[si]}: ${val.toLocaleString()}</title>
+      </rect>`;
+      // surface gap top
+      if (si > 0) {
+        svg += `<rect x="${x - 2}" y="${y - 1}" width="2" height="${bh + 1}" fill="${C.surface()}"/>`;
+      }
+    });
+
+    // x-axis label
+    svg += `<text x="${groupX}" y="${pad.top + plotH + 16}" text-anchor="middle" font-size="11" fill="${C.muted()}">${m}</text>`;
+  });
+
+  svg += `</svg>`;
+  svgEl.outerHTML = svg;
+
+  // re-bind hover
+  const newSvg = document.getElementById(svgId);
+  newSvg.querySelectorAll('.bar-mark').forEach(rect => {
+    rect.style.cursor = 'pointer';
+    rect.addEventListener('mouseenter', e => {
+      const [,mi,si] = rect.dataset.idx.split('-').slice(-3);
+      const m = months[+mi];
+      const rows = series.map((ser, i) => [labels[i], ser[+mi]]);
+      showTip(e, m, rows);
+    });
+    rect.addEventListener('mousemove', moveTip);
+    rect.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* ── Stacked horizontal bar ── */
+function drawStackedHBar(svgId, groups, series, colors, labels) {
+  const svgEl = document.getElementById(svgId);
+  if (!svgEl) return;
+  const W = svgEl.parentElement.clientWidth;
+  const H = 220;
+  svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const pad = { top:12, right:80, bottom:8, left:140 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+  const totals = groups.map((_, gi) => series.reduce((s, ser) => s + ser[gi], 0));
+  const maxT = Math.max(...totals);
+  const barH = Math.min(22, (plotH / groups.length) - 6);
+  const gap = (plotH - barH * groups.length) / (groups.length + 1);
+
+  let svg = `<svg id="${svgId}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">`;
+
+  groups.forEach((g, gi) => {
+    const y = pad.top + gap + gi * (barH + gap);
+    let xOff = 0;
+    series.forEach((ser, si) => {
+      const val = ser[gi];
+      const bw = (val / maxT) * plotW;
+      svg += `<rect x="${pad.left + xOff}" y="${y}" width="${bw}" height="${barH}" rx="${si === 0 ? '4' : '0'} ${si === series.length-1 ? '4' : '0'} ${si === series.length-1 ? '4' : '0'} ${si === 0 ? '4' : '0'}" fill="${colors[si]}" class="hbar" data-g="${gi}" data-s="${si}"><title>${labels[si]}: ${val.toLocaleString()}</title></rect>`;
+      if (si > 0) {
+        svg += `<rect x="${pad.left + xOff}" y="${y}" width="2" height="${barH}" fill="${C.surface()}"/>`;
+      }
+      xOff += bw;
+    });
+    // total label
+    svg += `<text x="${pad.left + xOff + 6}" y="${y + barH/2 + 4}" font-size="11" fill="${C.secondary()}" font-variant-numeric="tabular-nums">${totals[gi].toLocaleString()}</text>`;
+    // group label
+    svg += `<text x="${pad.left - 6}" y="${y + barH/2 + 4}" text-anchor="end" font-size="11" fill="${C.secondary()}">${g}</text>`;
+  });
+
+  svg += `</svg>`;
+  svgEl.outerHTML = svg;
+
+  const newSvg = document.getElementById(svgId);
+  newSvg.querySelectorAll('.hbar').forEach(rect => {
+    rect.style.cursor = 'pointer';
+    rect.addEventListener('mouseenter', e => {
+      const gi = +rect.dataset.g;
+      const rows = series.map((ser, i) => [labels[i], ser[gi]]);
+      rows.push(['Total', totals[gi]]);
+      showTip(e, groups[gi], rows);
+    });
+    rect.addEventListener('mousemove', moveTip);
+    rect.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* ── Grouped bar (horizontal) for avg comparison ── */
+function drawAvgBar(svgId, groups, vals, colors, labels) {
+  const svgEl = document.getElementById(svgId);
+  if (!svgEl) return;
+  const W = svgEl.parentElement.clientWidth;
+  const H = 220;
+  svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const pad = { top:12, right:12, bottom:30, left:44 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+  const maxVal = Math.max(...vals.flat());
+  const yMax = Math.ceil(maxVal * 1.15 / 50) * 50 || 100;
+  const n = groups.length;
+  const groupW = plotW / n;
+  const barW = Math.min(18, (groupW - 4) / vals.length - 2);
+
+  let svg = `<svg id="${svgId}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">`;
+
+  [0, 0.25, 0.5, 0.75, 1].map(t => Math.round(t * yMax)).forEach(t => {
+    const y = pad.top + plotH - (t / yMax) * plotH;
+    svg += `<line x1="${pad.left}" x2="${W-pad.right}" y1="${y}" y2="${y}" stroke="${C.grid()}" stroke-width="1"/>`;
+    svg += `<text x="${pad.left-4}" y="${y+4}" text-anchor="end" font-size="10" fill="${C.muted()}" font-variant-numeric="tabular-nums">${t >= 1000 ? (t/1000)+'k' : t}</text>`;
+  });
+  svg += `<line x1="${pad.left}" x2="${W-pad.right}" y1="${pad.top+plotH}" y2="${pad.top+plotH}" stroke="${C.base()}" stroke-width="1"/>`;
+
+  groups.forEach((g, gi) => {
+    const groupX = pad.left + gi * groupW + groupW / 2;
+    const totalOffset = (vals.length * (barW + 2) - 2) / 2;
+    vals.forEach((ser, si) => {
+      const val = ser[gi];
+      const bh = (val / yMax) * plotH;
+      const x = groupX - totalOffset + si * (barW + 2);
+      const y = pad.top + plotH - bh;
+      svg += `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="${colors[si]}" class="avg-bar" data-g="${gi}" data-s="${si}"><title>${labels[si]}: ${val}</title></rect>`;
+    });
+    svg += `<text x="${groupX}" y="${pad.top+plotH+16}" text-anchor="middle" font-size="10" fill="${C.muted()}">${g}</text>`;
+  });
+
+  svg += `</svg>`;
+  svgEl.outerHTML = svg;
+
+  const newSvg = document.getElementById(svgId);
+  newSvg.querySelectorAll('.avg-bar').forEach(rect => {
+    rect.style.cursor = 'pointer';
+    rect.addEventListener('mouseenter', e => {
+      const gi = +rect.dataset.g;
+      const rows = vals.map((ser, i) => [labels[i], ser[gi]]);
+      showTip(e, groups[gi], rows);
+    });
+    rect.addEventListener('mousemove', moveTip);
+    rect.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* ── Legend builder ── */
+function buildLegend(elId, labels, colors, type = 'bar') {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = labels.map((l, i) => `
+    <div class="legend-item">
+      <div class="${type==='line'?'legend-line':'legend-dot'}" style="background:${colors[i]}"></div>
+      <span>${l}</span>
+    </div>`).join('');
+}
+
+/* ── Table builder ── */
+function buildTable(elId, months, series, labels, includeTotal = true) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  let h = `<table class="data-table"><thead><tr><th>Month</th>${labels.map(l=>`<th>${l}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+  months.forEach((m, mi) => {
+    const tot = series.reduce((s, ser) => s + ser[mi], 0);
+    h += `<tr><td>${m}</td>${series.map(ser=>`<td>${ser[mi].toLocaleString()}</td>`).join('')}<td>${tot.toLocaleString()}</td></tr>`;
+  });
+  if (includeTotal) {
+    const tots = series.map(ser => ser.reduce((a,b)=>a+b,0));
+    const grandTotal = tots.reduce((a,b)=>a+b,0);
+    h += `<tr><td>Total</td>${tots.map(t=>`<td>${t.toLocaleString()}</td>`).join('')}<td>${grandTotal.toLocaleString()}</td></tr>`;
+  }
+  h += `</tbody></table>`;
+  el.innerHTML = h;
+}
+
+function toggleTable(id) {
+  const el = document.getElementById(id);
+  const btn = el.previousElementSibling;
+  el.classList.toggle('visible');
+  btn.textContent = el.classList.contains('visible') ? 'Hide table' : 'Show table';
+}
+
+/* ── KPI row ── */
+function buildKPI() {
+  const d = DATA;
+  const kpis = [
+    { label:'Total EMEA Cases', value: 4396 + 1534, sub: 'Premier + Signature · Industries' },
+    { label:'Total India Cases', value: 2737 + 2030, sub: 'Premier + Signature · Industries' },
+    { label:'EMEA Revenue Cases', value: 3571 + 605, sub: 'Premier + Signature · Revenue' },
+    { label:'India Revenue Cases', value: 1813 + 617, sub: 'Premier + Signature · Revenue' },
+    { label:'EMEA Prem Avg/Mo', value: 879, sub: 'Industries · last 4mo avg' },
+    { label:'IST Prem Avg/Mo', value: 547, sub: 'Industries · last 5mo avg' },
+    { label:'EMEA Sig Avg/Mo', value: 307, sub: 'Industries · last 4mo avg' },
+    { label:'IST Sig Avg/Mo', value: 406, sub: 'Industries · last 5mo avg' },
+  ];
+  const row = document.getElementById('kpiRow');
+  row.innerHTML = kpis.map(k => `
+    <div class="kpi-tile">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value.toLocaleString()}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>`).join('');
+}
+
+/* ── Draw all charts ── */
+function drawAll() {
+  const colsInd = [C.s1(), C.s2(), C.s3()];
+  const labsInd = ['Industry Core','CPQ/CME','OMNI/HINS'];
+  const colsRev = [C.s4(), C.s5()];
+  const labsRev = ['Legacy','RCA'];
+
+  // Industries grouped bars
+  drawGroupedBar('chart-emea-prem', MONTHS,
+    [DATA.emea.premier.industries.core, DATA.emea.premier.industries.cpq, DATA.emea.premier.industries.omni],
+    colsInd, labsInd);
+  buildLegend('leg-emea-prem', labsInd, colsInd);
+  buildTable('tbl-emea-prem', MONTHS,
+    [DATA.emea.premier.industries.core, DATA.emea.premier.industries.cpq, DATA.emea.premier.industries.omni],
+    labsInd);
+
+  drawGroupedBar('chart-emea-sig', MONTHS,
+    [DATA.emea.signature.industries.core, DATA.emea.signature.industries.cpq, DATA.emea.signature.industries.omni],
+    colsInd, labsInd);
+  buildLegend('leg-emea-sig', labsInd, colsInd);
+  buildTable('tbl-emea-sig', MONTHS,
+    [DATA.emea.signature.industries.core, DATA.emea.signature.industries.cpq, DATA.emea.signature.industries.omni],
+    labsInd);
+
+  drawGroupedBar('chart-ist-prem', MONTHS,
+    [DATA.ist.premier.industries.core, DATA.ist.premier.industries.cpq, DATA.ist.premier.industries.omni],
+    colsInd, labsInd);
+  buildLegend('leg-ist-prem', labsInd, colsInd);
+  buildTable('tbl-ist-prem', MONTHS,
+    [DATA.ist.premier.industries.core, DATA.ist.premier.industries.cpq, DATA.ist.premier.industries.omni],
+    labsInd);
+
+  drawGroupedBar('chart-ist-sig', MONTHS,
+    [DATA.ist.signature.industries.core, DATA.ist.signature.industries.cpq, DATA.ist.signature.industries.omni],
+    colsInd, labsInd);
+  buildLegend('leg-ist-sig', labsInd, colsInd);
+  buildTable('tbl-ist-sig', MONTHS,
+    [DATA.ist.signature.industries.core, DATA.ist.signature.industries.cpq, DATA.ist.signature.industries.omni],
+    labsInd);
+
+  // Stacked horizontal: product mix totals
+  const mixGroups = ['EMEA Premier','EMEA Signature','IST Premier','IST Signature'];
+  const mixCore  = [2468, 592, 1782, 977];
+  const mixCpq   = [892,  468,  345,  598];
+  const mixOmni  = [1036, 474,  610,  455];
+  drawStackedHBar('chart-mix', mixGroups,
+    [mixCore, mixCpq, mixOmni], colsInd, labsInd);
+  buildLegend('leg-mix', labsInd, colsInd);
+  const mixEl = document.getElementById('tbl-mix');
+  if (mixEl) {
+    let h = `<table class="data-table"><thead><tr><th>Group</th><th>Industry Core</th><th>CPQ/CME</th><th>OMNI/HINS</th><th>Total</th></tr></thead><tbody>`;
+    mixGroups.forEach((g, i) => {
+      const tot = mixCore[i]+mixCpq[i]+mixOmni[i];
+      h += `<tr><td>${g}</td><td>${mixCore[i].toLocaleString()}</td><td>${mixCpq[i].toLocaleString()}</td><td>${mixOmni[i].toLocaleString()}</td><td>${tot.toLocaleString()}</td></tr>`;
+    });
+    h += `</tbody></table>`;
+    mixEl.innerHTML = h;
+  }
+
+  // Avg monthly comparison
+  const avgGroups = ['EMEA Prem','EMEA Sig','IST Prem','IST Sig'];
+  const avgCore   = [494, 118, 356, 195];
+  const avgCpq    = [178,  94,  69, 120];
+  const avgOmni   = [207,  95, 122,  91];
+  drawAvgBar('chart-avg', avgGroups,
+    [avgCore, avgCpq, avgOmni], colsInd, labsInd);
+  buildLegend('leg-avg', labsInd, colsInd);
+  const avgEl = document.getElementById('tbl-avg');
+  if (avgEl) {
+    let h = `<table class="data-table"><thead><tr><th>Group</th><th>Industry Core</th><th>CPQ/CME</th><th>OMNI/HINS</th></tr></thead><tbody>`;
+    avgGroups.forEach((g, i) => {
+      h += `<tr><td>${g}</td><td>${avgCore[i]}</td><td>${avgCpq[i]}</td><td>${avgOmni[i]}</td></tr>`;
+    });
+    h += `</tbody></table>`;
+    avgEl.innerHTML = h;
+  }
+
+  // Revenue grouped bars
+  drawGroupedBar('chart-rev-emea-prem', MONTHS,
+    [DATA.emea.premier.revenue.legacy, DATA.emea.premier.revenue.rca],
+    colsRev, labsRev);
+  buildLegend('leg-rev-emea-prem', labsRev, colsRev);
+  buildTable('tbl-rev-emea-prem', MONTHS,
+    [DATA.emea.premier.revenue.legacy, DATA.emea.premier.revenue.rca], labsRev);
+
+  drawGroupedBar('chart-rev-emea-sig', MONTHS,
+    [DATA.emea.signature.revenue.legacy, DATA.emea.signature.revenue.rca],
+    colsRev, labsRev);
+  buildLegend('leg-rev-emea-sig', labsRev, colsRev);
+  buildTable('tbl-rev-emea-sig', MONTHS,
+    [DATA.emea.signature.revenue.legacy, DATA.emea.signature.revenue.rca], labsRev);
+
+  drawGroupedBar('chart-rev-ist-prem', MONTHS,
+    [DATA.ist.premier.revenue.legacy, DATA.ist.premier.revenue.rca],
+    colsRev, labsRev);
+  buildLegend('leg-rev-ist-prem', labsRev, colsRev);
+  buildTable('tbl-rev-ist-prem', MONTHS,
+    [DATA.ist.premier.revenue.legacy, DATA.ist.premier.revenue.rca], labsRev);
+
+  drawGroupedBar('chart-rev-ist-sig', MONTHS,
+    [DATA.ist.signature.revenue.legacy, DATA.ist.signature.revenue.rca],
+    colsRev, labsRev);
+  buildLegend('leg-rev-ist-sig', labsRev, colsRev);
+  buildTable('tbl-rev-ist-sig', MONTHS,
+    [DATA.ist.signature.revenue.legacy, DATA.ist.signature.revenue.rca], labsRev);
+}
+
+/* ── Filter logic ── */
+function applyFilter() {
+  const region = document.getElementById('regionFilter').value;
+  const tier   = document.getElementById('tierFilter').value;
+
+  const show = (id, visible) => {
+    const el = document.getElementById(id)?.closest('.card');
+    if (el) el.style.display = visible ? '' : 'none';
+  };
+
+  const showEMEA = region === 'all' || region === 'emea';
+  const showIST  = region === 'all' || region === 'india';
+  const showPrem = tier === 'all' || tier === 'premier';
+  const showSig  = tier === 'all' || tier === 'signature';
+
+  show('chart-emea-prem', showEMEA && showPrem);
+  show('chart-emea-sig',  showEMEA && showSig);
+  show('chart-ist-prem',  showIST && showPrem);
+  show('chart-ist-sig',   showIST && showSig);
+  show('chart-rev-emea-prem', showEMEA && showPrem);
+  show('chart-rev-emea-sig',  showEMEA && showSig);
+  show('chart-rev-ist-prem',  showIST && showPrem);
+  show('chart-rev-ist-sig',   showIST && showSig);
+}
+
+/* ── Init ── */
+buildKPI();
+drawAll();
+window.addEventListener('resize', () => {
+  requestAnimationFrame(drawAll);
+});
+</script>
+</body>
+</html>
